@@ -60,6 +60,9 @@ The run is fully unattended. **There are no per-milestone human approvals.** The
 | **Acceptance & architecture reviewer** (fresh, per gate) | exit criteria, spec, test plan, architecture, seams, milestone diff, suite results | Tries to falsify exit and acceptance criteria, test reality, scope ("Not doing"), seams, architecture conformance. |
 | **TypeScript reviewer** (fresh, per gate, when `.ts`/`.tsx` changed) | `typescript-review` in embedded, report-only mode | Rated type-safety findings on the milestone's commit range. |
 | **Unit-test reviewer** (fresh, per gate, when the milestone has a unit test design or changes TS test files) | `typescript-unit-testing` in embedded audit mode | Rated unit-test findings: tests that can't fail, criteria no test would catch breaking, planned bugs to catch that survive a re-probe. |
+| **Agent-tool reviewer** (fresh, per gate, when an agent tool's inputs, description or output change) | the repo's tool audit skill, report-only | Descriptions that direct instead of describe, removed or narrowed released inputs, inputs that reach the database, missing before-and-after evals. |
+| **Eval-dataset reviewer** (fresh, per gate, when eval items change) | the repo's eval scorecard skill, read-only | Items that can pass with a wrong answer, fixtures that make the right answer impossible, scores below the bar. Required before a dataset is scheduled. |
+| **Stack reviewers** (fresh, Stage 2) | the full diff, or one PR's range | A whole-stack correctness review, and per-PR domain reviews (such as a frontdoor review) with the repo's skills. |
 
 If subagents aren't available (e.g. some Codex setups), the orchestrator plays every role itself, serially, in the main checkout — see the serial fallback in `references/stage-1-milestone-execution.md`.
 
@@ -68,8 +71,8 @@ If subagents aren't available (e.g. some Codex setups), the orchestrator plays e
 | Stage | Scope | What it does | Reference |
 |-------|-------|--------------|-----------|
 | 0 | once | Load + verify the plan, discover the toolchain and whether tests can run concurrently, green baseline, parallel drift checks, compute layers, integration branch, ledgers | `references/stage-0-ground-and-baseline.md` |
-| 1 | per layer | Worktrees → parallel milestone workers → review gate per milestone (acceptance, TypeScript, unit tests) → merge into the integration branch | `references/stage-1-milestone-execution.md` |
-| 2 | once | Full-suite green, planned-vs-actual traceability, whole-system conformance, the local PR stack, final report | `references/stage-2-end-to-end-validation.md` |
+| 1 | per layer | Worktrees → parallel milestone workers → review gate per milestone (acceptance, TypeScript, unit tests, and agent tools and eval datasets when touched) → merge into the integration branch | `references/stage-1-milestone-execution.md` |
+| 2 | once | Full-suite green with the cache bypassed, planned-vs-actual traceability, whole-system conformance, the local PR stack, a whole-stack correctness review, per-PR domain reviews, a post-gate review of every later commit, final report | `references/stage-2-end-to-end-validation.md` |
 
 The per-task cycle and the review gate are in `references/execution-loop.md`. The **control spine** (`references/verification-ledger-escalation.md`) defines green, the ledgers, budgets, the hard-stop, and the report formats — read it before Stage 0.
 
@@ -78,7 +81,7 @@ The per-task cycle and the review gate are in `references/execution-loop.md`. Th
 - **Code + commits** — on per-milestone branches (`<feature-slug>-m<N>`), following each eng spec's commit plan, merged into the integration branch (`<feature-slug>`).
 - **PR branches** — `<feature-slug>-pr<K>`, one per PR in the eng specs' commit plans, stacked in landing order and ready to push.
 - **Ledgers** — `.ai-dev/implementation-plan/<feature-slug>/.execution/ledger.md` (orchestrator) and `.execution/milestone-<N>/ledger.md` (each worker).
-- **Reviews** — `.execution/milestone-<N>/gate-review.md`, `typescript-review.md` and `test-audit.md`.
+- **Reviews** — `.execution/milestone-<N>/gate-review.md`, `typescript-review.md`, `test-audit.md`, and `agent-tool-review.md` and `eval-scorecard.md` when those reviewers ran; Stage 2's per-PR reviews in `.execution/pr-notes/`.
 - **Probe logs** — `.execution/milestone-<N>/probes.jsonl`: every mutation probe the worker and the unit-test reviewer ran, with its result.
 - **Reports** — `.execution/implementation-report.md` on success, `.execution/escalation-report.md` on hard-stop.
 

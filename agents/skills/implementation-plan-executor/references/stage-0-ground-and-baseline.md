@@ -12,6 +12,12 @@ Determine the real commands for install, build, typecheck, lint, and test from t
 
 Then establish a command for **every verifier the plan relies on**. Start from the plan's `verifier-audit.md`; if it's missing or the repo has changed since, run the `verifier` skill's embedded **audit** again. Check each test plan's verifier map and strategy: every existing pre-merge verifier they name — unit, integration, e2e, lint and architecture rules, golden data, contracts — needs a command that actually runs here, plus whatever it needs (a dev server, a database, seed data). "The full suite" means all of them from here on. If one the test plans rely on can't run here, hard-stop now: a run that skips it would report green without running the plan's checks. Post-merge verifiers (shadow, load, canary, rollout) aren't run; they're carried to the PR notes in Stage 2.
 
+**Guardrails CI runs that the local suite doesn't.** Read the CI config for deterministic checks outside build, typecheck, lint and test: static-analysis rules (for example a semgrep rule that flags unbounded database reads), file ratchets that block new files or patterns, and package-boundary rules. For each, record in the main ledger a local command, or that it can't run locally. Those with a command are part of the full suite from here on. Those without one go in every PR note's "not verified" line.
+
+**How to force execution.** Find how each runner bypasses its cache (`turbo … --force` or `TURBO_FORCE=true`, `bazel test --nocache_test_results`) and how to make it carry on after a failed task (`turbo --continue`). Record both. The control spine requires them at the gate and in Stage 2.
+
+**Domain review skills.** List the review skills the repo provides for the kinds of change the plan makes, such as a frontdoor or API-boundary review, an agent-tool audit, or an eval-dataset scorecard. Record each one's name and trigger paths in the main ledger. Reviewers D and E in the gate, and the per-PR reviews in Stage 2, use them. When a skill is missing, say so in the ledger; the reviewer that would use it is skipped.
+
 ## 3. Can the test suite run concurrently?
 Parallel worktrees each run the suite. Check the test setup for shared resources: a fixed database or schema (docker-compose services, a shared `DATABASE_URL`), fixed ports, global setup that writes to a fixed path, or an external service with shared state.
 - Nothing shared → `concurrent_tests: true`.

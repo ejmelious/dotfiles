@@ -38,7 +38,7 @@ After the last task, confirm each of the milestone's **exit criteria** (mileston
 
 ## Review gate (orchestrator)
 
-The gate replaces the human checkpoint, so it must be independent: reviewers are fresh subagents that see only the result, never the worker's reasoning. Fire the reviewers that apply **in parallel**: A always, B and C when their conditions hold.
+The gate replaces the human checkpoint, so it must be independent: reviewers are fresh subagents that see only the result, never the worker's reasoning. Fire the reviewers that apply **in parallel**: A always, B to E when their conditions hold. The full-suite result every reviewer receives must come from a run with the cache bypassed (control spine).
 
 ### Reviewer A — acceptance & architecture
 Inputs: the milestone's exit criteria (milestone plan), the eng spec, task list, acceptance criteria, test plan, holistic architecture, the cross-milestone seams it touches, the milestone diff (`start_commit..branch head`), the milestone ledger, and the full-suite result. Ask it to actively try to falsify:
@@ -53,6 +53,8 @@ Inputs: the milestone's exit criteria (milestone plan), the eng spec, task list,
 - **Tests are real** — they assert the behavior, not tautologies. Reviewer C audits TypeScript unit tests in depth; A checks that the tests exercise the criteria at the levels the test plan names.
 - **Partial failure after a side effect** — where code does more work after a write, charge or send has happened, each dependency of that later work has a test failing it on its own. A `.catch` on only some of them is a defect: the caller would report a saved write as failed.
 - **Duplication** — no new helper repeats one the repo already has. Search by the distinctive access the new code makes, and name the existing helper in the finding.
+- **Query cost** — for each query shape the milestone adds or opens to a new caller (a new filter, a count, an existing query reached from an agent tool or public API), name the index that serves it and say whether the query forces one with a hint. Estimate its cost at the largest tenant the plan or repo states; if neither states one, ask in the gate review rather than assume. A filter outside the index that a high-volume caller can reach is a finding, unless the test plan accepted it as a risk with that cost stated. Run the CI guardrails Stage 0 recorded for database reads on the changed files, and treat their findings the same way.
+- **Guardrails** — the CI guardrails Stage 0 recorded (static-analysis rules, file ratchets, package-boundary rules) pass on the milestone diff, or the ones that can't run locally are named.
 - **Verifiers** — every **pre-merge** verifier the test plan maps to this milestone ran and passed; each new verifier has its red and green proof in the ledger; no existing verifier was weakened. **Post-merge** entries (shadow, load, canary, rollout) can't run yet: check only that each has a verification plan stating the evidence it should produce. They go to the PR notes in Stage 2, and their absence of results is not a defect.
 - **Escapes** — if it finds a defect the verifiers all passed, it says so. The orchestrator runs the `verifier` skill's **escape-note** on it and appends the result to `.execution/milestone-<N>/verifier-escapes.md`. The run doesn't build these; they go to the final report.
 
@@ -77,9 +79,26 @@ What counts as Critical/High here: a test that can't fail guarding an acceptance
 
 Its findings map to the gate exactly like B's: Critical/High fixable by the worker → `fix`; Critical marked "needs engineer" (usually: the intended behavior is a product decision) → `escalate`; High marked "needs engineer" → doesn't block, carried to the final report's follow-ups; Medium/Low → doesn't block, counted in the final report.
 
+### Reviewer D — agent tools (when the diff changes an agent tool's inputs, description or output)
+Trigger: the paths Stage 0 recorded for agent tools (in a monorepo with an agent, usually `*-agent-tools/**`). Run the repo's tool audit skill in report-only mode, with the workspace path, the commit range and the report path `.execution/milestone-<N>/agent-tool-review.md`. If the repo has no such skill, D still checks the points below itself.
+- **Descriptions describe, they don't direct.** A description or field description says what the tool returns and what each value means. It doesn't tell the agent which tool to call next, what to pass for a given phrasing, or how to break a question into calls; it doesn't name another tool. These recipes go stale silently and override the agent's own judgment.
+- **Released inputs stay.** No released input is removed, renamed or narrowed. New inputs are optional.
+- **Cost of inputs.** Each new input that reaches the database is covered by Reviewer A's query-cost check; D names the ones that do.
+- **Before-and-after evals** ran for the tool change, with every item below the bar explained.
+
+### Reviewer E — eval datasets (when the diff adds or changes eval items)
+Trigger: the dataset paths Stage 0 recorded. Run the repo's eval scorecard skill, read-only, on the changed items and the items their fixtures affect, with the report path `.execution/milestone-<N>/eval-scorecard.md`. Blocking findings:
+- an item that can pass with a wrong answer, such as one that asserts only tool calls when the question has a checkable answer;
+- an item whose seed or mocks make the right answer impossible or trivial, such as a fixture that doesn't exist or mocks the item was meant to test;
+- an item that scores below the bar because of this change.
+
+A dataset is not scheduled, and a PR that schedules it is not ready, until its items have passed this review.
+
+D's and E's findings map to the gate like B's: Critical/High fixable by the worker → `fix`; Critical marked "needs engineer" → `escalate`; High marked "needs engineer" → carried to the final report; Medium/Low → counted.
+
 ### Combining the verdicts
-- Every reviewer that ran returns `pass`, with only non-blocking findings from B and C → **Pass**: merge per Stage 1.
+- Every reviewer that ran returns `pass`, with only non-blocking findings from B to E → **Pass**: merge per Stage 1.
 - Any `escalate` → **Escalate**: unrecoverable → hard-stop per the control spine.
-- Otherwise → **Fix**: send the worker one combined, numbered list of defects: A's, B's (IDs like `TS-03`) and C's (IDs like `UT-02`). The worker fixes them with the per-task cycle — test-first where the finding has a runtime failure scenario; a type-only fix is proven with typecheck; a strengthened test is proven by probing the bug it missed — commits each fix with the finding ID in the body, re-runs the full suite, and returns `ready_for_gate`. Then re-review: A re-checks the cited defects plus the new diff; B and C re-check only their cited findings against the new commits. Bounded by the gate budget.
+- Otherwise → **Fix**: send the worker one combined, numbered list of defects: A's, B's (IDs like `TS-03`), C's (`UT-02`), D's (`AT-01`) and E's (`EV-01`). The worker fixes them with the per-task cycle — test-first where the finding has a runtime failure scenario; a type-only fix is proven with typecheck; a strengthened test is proven by probing the bug it missed; an eval fix is proven by a five-rep run of the changed items — commits each fix with the finding ID in the body, re-runs the full suite, and returns `ready_for_gate`. Then re-review: A re-checks the cited defects plus the new diff; B to E re-check only their cited findings against the new commits. Bounded by the gate budget.
 
 Only a clean **Pass** lets a milestone merge. There is no "merge with known blocking issues" path.
