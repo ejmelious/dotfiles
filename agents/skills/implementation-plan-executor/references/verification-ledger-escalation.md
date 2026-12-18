@@ -13,12 +13,17 @@ This governs all three stages. With no human in the loop, these controls are wha
 - **Gate (per milestone):** the **full suite** on the milestone branch. This catches a milestone breaking anything already merged.
 - **Merge (every merge after the first in a batch):** the full suite on the merged tree, before the merge is committed. This catches two independently-green siblings that break each other. Never skip either to save time.
 
+**Green comes from checks that ran.** A result a build cache replayed is not evidence: a test that fails when it runs can still show green from an older cached pass. At the gate, at merge and in Stage 2, run the suite with the cache bypassed (the command Stage 0 recorded). Record the runner's cached-task count with the result; for test steps it must be 0. A runner that stops at the first failed task leaves later packages unrun, so a red step proves nothing about them: rerun the rest with `--continue` or one by one before reporting their state. Inner-loop runs may use the cache.
+
+**Every commit is reviewed.** A milestone's gate covers its commits up to its merge. Commits added later go through the post-gate review in Stage 2 before the run reports done: Stage 2 fixes, review-response fixes, and new PRs added to the stack. This includes changes a human asks for after `run_status: complete`, while the stack is still local.
+
 ## Ledgers
 
 All ledgers live in the main checkout under `.ai-dev/implementation-plan/<feature-slug>/.execution/`. Update them at every state change — they make the run resumable and auditable.
 
 **Main ledger — `ledger.md` (orchestrator only):**
 - `baseline_commit`, `baseline_failure_set`, `concurrent_tests` and any per-workspace test settings
+- the CI guardrails with their local commands (or "not runnable locally"), each runner's cache-bypass and continue-on-failure flags, and the repo's domain review skills with their trigger paths (Stage 0)
 - `integration_branch`, `last_green_commit` (the integration branch's last green merge — the safe fallback)
 - the layers and batches from Stage 0
 - per milestone: status (`pending` / `in_progress` / `in_gate` / `done` / `halted`), branch, workspace path, `start_commit`, gate cycles used, merge commit
@@ -93,6 +98,7 @@ On an unrecoverable wall, **stop the run**: dispatch no new milestones or batche
 ## Traceability matrix — requirement → milestone → task → commit(s) → test(s), planned vs actual
 ## Open-decision choices — each non-blocking decision the run settled: the choice and why
 ## Architecture conformance — adherence to the holistic architecture; any accepted minor drift
+## Reviews after the gates — whole-stack review, per-PR domain reviews, post-gate reviews: findings, fixes and their commits
 ## TypeScript review — per milestone: Critical/High found and fixed; High findings that need an engineer; Medium/Low counts; links to each milestone's typescript-review.md
 ## Unit test audit — per milestone: Critical/High found and fixed; High findings that need an engineer; Medium/Low counts; probes run and killed; links to each milestone's test-audit.md and probes.jsonl
 ## Baseline note — pre-existing failures carried (if any)
